@@ -17,12 +17,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # Chrome shows the manifest version, so a release must not ship a different one than its tag.
-      - name: Check tag matches manifest version
+      # The build copies this version into the manifest Chrome shows, so it must match the tag.
+      - name: Check tag matches package version
         run: |
-          manifest_version=$(jq -r .version public/manifest.json)
-          if [ "${GITHUB_REF_NAME#v}" != "$manifest_version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $manifest_version in public/manifest.json"
+          package_version=$(jq -r .version package.json)
+          if [ "${GITHUB_REF_NAME#v}" != "$package_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $package_version in package.json"
             exit 1
           fi
 

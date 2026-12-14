@@ -1,7 +1,6 @@
 {
   "manifest_version": 3,
   "name": "Domain Redirector",
-  "version": "1.0.0",
   "description": "Redirects configured source domains to target domains, keeping path and query.",
   "permissions": ["declarativeNetRequest", "storage"],
   "host_permissions": ["<all_urls>"],

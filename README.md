@@ -66,6 +66,8 @@ The popup is built with [Preact](https://preactjs.com) and TypeScript, bundled b
 
 ### Releasing
 
-`bun run release` uses [bumpp](https://github.com/antfu-collective/bumpp): it asks for the new version, writes it to `package.json` and `public/manifest.json`, commits `chore: release v<version>`, tags `v<version>` and pushes both.
+`bun run release` uses [bumpp](https://github.com/antfu-collective/bumpp): it asks for the new version, writes it to `package.json`, commits `chore: release v<version>`, tags `v<version>` and pushes both.
 
-The pushed tag runs the [release workflow](.github/workflows/release.yml): it checks formatting and lint, type-checks, tests and builds the extension, then publishes a GitHub release with the zipped `dist` folder. The workflow fails if the tag does not match `version` in `public/manifest.json`.
+The pushed tag runs the [release workflow](.github/workflows/release.yml): it checks formatting and lint, type-checks, tests and builds the extension, then publishes a GitHub release with the zipped `dist` folder. The workflow fails if the tag does not match `version` in `package.json`.
+
+`package.json` is the only place that holds the version: the build writes it into the extension manifest (`src/manifest.json`, which has no version of its own).
