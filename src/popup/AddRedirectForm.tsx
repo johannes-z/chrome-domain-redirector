@@ -28,8 +28,8 @@ export function AddRedirectForm({ existing, onAdd }: AddRedirectFormProps) {
         form.reset();
       }}
     >
-      <input name="source" placeholder="Source, e.g. www.youtube.com" required autocomplete="off" />
-      <input name="target" placeholder="Target, e.g. https://yt.example.org" required autocomplete="off" />
+      <input name="source" placeholder="Source, e.g. www.youtube.com/watch" required autocomplete="off" />
+      <input name="target" placeholder="Target, e.g. yt.example.org/watch" required autocomplete="off" />
       <button type="submit">Add redirect</button>
       <p class="error" role="alert">
         {error}

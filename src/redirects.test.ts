@@ -1,65 +1,125 @@
 import { beforeAll, expect, test } from 'bun:test';
-import { buildRules, createRedirect, parseOrigin } from './redirects';
+import { buildRules, createRedirect, loadSettings, type Redirect } from './redirects';
+
+let storedSettings: Record<string, unknown> = {};
 
 beforeAll(() => {
-  // Chrome provides these enums at runtime; Bun has no chrome global.
+  // Bun has no chrome global: provide the runtime enums and storage.sync.get's merge-with-defaults behavior.
   Object.assign(globalThis, {
     chrome: {
       declarativeNetRequest: {
         RuleActionType: { REDIRECT: 'redirect' },
         ResourceType: { MAIN_FRAME: 'main_frame' },
       },
+      storage: { sync: { get: async (defaults: object) => ({ ...defaults, ...storedSettings }) } },
     },
   });
 });
 
-// Applies a declarativeNetRequest rule the way Chrome does, translating RE2's \1 to JS's $1.
-function applyRule(rule: chrome.declarativeNetRequest.Rule, url: string): string | null {
+const entry = (source: string, target: string, enabled = true): Redirect => ({ source, target, enabled });
+
+// Resolves a URL the way Chrome does: the matching rule with the highest priority wins, RE2's \1 becomes JS's $1.
+function redirectUrl(redirects: Redirect[], url: string): string | null {
+  const matching = buildRules(redirects)
+    .filter((rule) => rule.condition.regexFilter !== undefined && new RegExp(rule.condition.regexFilter).test(url))
+    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+  const rule = matching[0];
+  if (rule === undefined) return null;
   const { regexFilter } = rule.condition;
   const substitution = rule.action.redirect?.regexSubstitution;
   if (regexFilter === undefined || substitution === undefined) throw new Error('Not a regex redirect rule');
-  const regex = new RegExp(regexFilter);
-  if (!regex.test(url)) return null;
-  return url.replace(regex, substitution.replace(/\\(\d)/g, '$$$1'));
+  return url.replace(new RegExp(regexFilter), substitution.replace(/\\(\d)/g, '$$$1'));
 }
 
-test('parseOrigin accepts bare domains and full origins', () => {
-  expect(parseOrigin('www.youtube.com')).toBe('https://www.youtube.com');
-  expect(parseOrigin(' https://yt.example.org/ ')).toBe('https://yt.example.org');
-  expect(parseOrigin('http://localhost:8080')).toBe('http://localhost:8080');
+test('createRedirect normalizes domains with optional path', () => {
+  expect(createRedirect('www.youtube.com', ' https://yt.example.org/ ', [])).toEqual({
+    source: 'https://www.youtube.com',
+    target: 'https://yt.example.org',
+    enabled: true,
+  });
+  expect(createRedirect('http://localhost:8080/watch/', 'yt.example.org/watch', [])).toEqual({
+    source: 'http://localhost:8080/watch',
+    target: 'https://yt.example.org/watch',
+    enabled: true,
+  });
 });
 
-test('parseOrigin rejects paths, non-http schemes and invalid input', () => {
-  expect(() => parseOrigin('https://www.youtube.com/watch')).toThrow(/domain only/);
-  expect(() => parseOrigin('ftp://example.com')).toThrow(/http and https/);
-  expect(() => parseOrigin('not a url')).toThrow(TypeError);
+test('createRedirect rejects queries, non-http schemes and invalid input', () => {
+  expect(() => createRedirect('https://www.youtube.com/watch?v=abc', 'yt.example.org', [])).toThrow(/without query/);
+  expect(() => createRedirect('ftp://example.com', 'yt.example.org', [])).toThrow(/http and https/);
+  expect(() => createRedirect('not a url', 'yt.example.org', [])).toThrow(TypeError);
 });
 
-test('rule redirects path and query to the target and ignores other hosts', () => {
-  const [rule] = buildRules([createRedirect('https://www.youtube.com', 'https://yt.example.org', [])]);
-  if (rule === undefined) throw new Error('Expected one rule');
-  expect(rule.action.type).toBe(chrome.declarativeNetRequest.RuleActionType.REDIRECT);
-  expect(rule.condition.resourceTypes).toEqual([chrome.declarativeNetRequest.ResourceType.MAIN_FRAME]);
-  expect(applyRule(rule, 'https://www.youtube.com/watch?v=abc&t=10')).toBe('https://yt.example.org/watch?v=abc&t=10');
-  expect(applyRule(rule, 'http://www.youtube.com/')).toBe('https://yt.example.org/');
-  expect(applyRule(rule, 'https://www.youtube.com.evil.com/')).toBeNull();
-  expect(applyRule(rule, 'https://wwwxyoutube.com/')).toBeNull();
-  expect(applyRule(rule, 'https://m.youtube.com/')).toBeNull();
+test('domain entry redirects every path and keeps path and query', () => {
+  const redirects = [createRedirect('https://www.youtube.com', 'https://yt.example.org', [])];
+  expect(redirectUrl(redirects, 'https://www.youtube.com/watch?v=abc&t=10')).toBe('https://yt.example.org/watch?v=abc&t=10');
+  expect(redirectUrl(redirects, 'http://www.youtube.com/')).toBe('https://yt.example.org/');
+  expect(redirectUrl(redirects, 'https://www.youtube.com.evil.com/')).toBeNull();
+  expect(redirectUrl(redirects, 'https://wwwxyoutube.com/')).toBeNull();
+  expect(redirectUrl(redirects, 'https://m.youtube.com/')).toBeNull();
+});
+
+test('path entries redirect only matching paths', () => {
+  const watch = createRedirect('www.youtube.com/watch', 'yt.example.org/watch', []);
+  const redirects = [watch, createRedirect('www.youtube.com/playlist', 'yt.example.org/playlist', [watch])];
+  expect(redirectUrl(redirects, 'https://www.youtube.com/watch?v=abc')).toBe('https://yt.example.org/watch?v=abc');
+  expect(redirectUrl(redirects, 'https://www.youtube.com/playlist?list=xyz')).toBe(
+    'https://yt.example.org/playlist?list=xyz',
+  );
+  expect(redirectUrl(redirects, 'https://www.youtube.com/watch')).toBe('https://yt.example.org/watch');
+  expect(redirectUrl(redirects, 'https://www.youtube.com/watch/sub')).toBe('https://yt.example.org/watch/sub');
+  expect(redirectUrl(redirects, 'https://www.youtube.com/other')).toBeNull();
+  expect(redirectUrl(redirects, 'https://www.youtube.com/watchlater')).toBeNull();
+  expect(redirectUrl(redirects, 'https://www.youtube.com/')).toBeNull();
+});
+
+test('the longest matching path prefix wins', () => {
+  const domain = createRedirect('www.youtube.com', 'a.example.org', []);
+  const redirects = [domain, createRedirect('www.youtube.com/watch', 'b.example.org/watch', [domain])];
+  expect(redirectUrl(redirects, 'https://www.youtube.com/watch?v=abc')).toBe('https://b.example.org/watch?v=abc');
+  expect(redirectUrl(redirects, 'https://www.youtube.com/other')).toBe('https://a.example.org/other');
 });
 
 test('rules get unique ids', () => {
   const rules = buildRules([
-    { source: 'https://a.com', target: 'https://b.com' },
-    { source: 'https://c.com', target: 'https://d.com' },
+    entry('https://a.com', 'https://b.com'),
+    entry('https://c.com', 'https://d.com'),
   ]);
   expect(rules.map((rule) => rule.id)).toEqual([1, 2]);
 });
 
 test('createRedirect rejects self, duplicate and chained redirects', () => {
-  const existing = [{ source: 'https://a.com', target: 'https://b.com' }];
+  const existing = [entry('https://a.com', 'https://b.com')];
   expect(() => createRedirect('a.com', 'http://a.com', [])).toThrow(/different domains/);
+  expect(() => createRedirect('a.com/x', 'a.com/y', [])).toThrow(/different domains/);
   expect(() => createRedirect('a.com', 'c.com', existing)).toThrow(/already has a redirect/);
+  expect(() => createRedirect('a.com/', 'c.com', existing)).toThrow(/already has a redirect/);
   expect(() => createRedirect('b.com', 'c.com', existing)).toThrow(/loop/);
   expect(() => createRedirect('c.com', 'a.com', existing)).toThrow(/loop/);
-  expect(createRedirect('c.com', 'd.com', existing)).toEqual({ source: 'https://c.com', target: 'https://d.com' });
+  expect(createRedirect('a.com/x', 'b.com/x', existing)).toEqual(entry('https://a.com/x', 'https://b.com/x'));
+  expect(createRedirect('c.com', 'd.com', existing)).toEqual(entry('https://c.com', 'https://d.com'));
+});
+
+test('disabled entries produce no rule', () => {
+  const redirects = [entry('https://a.com', 'https://b.com', false), entry('https://c.com', 'https://d.com')];
+  expect(redirectUrl(redirects, 'https://a.com/page')).toBeNull();
+  expect(redirectUrl(redirects, 'https://c.com/page')).toBe('https://d.com/page');
+  expect(buildRules(redirects).map((rule) => rule.id)).toEqual([1]);
+});
+
+test('disabled entries still count for duplicate and loop checks', () => {
+  const existing = [entry('https://a.com', 'https://b.com', false)];
+  expect(() => createRedirect('a.com', 'c.com', existing)).toThrow(/already has a redirect/);
+  expect(() => createRedirect('b.com', 'c.com', existing)).toThrow(/loop/);
+});
+
+test('loadSettings treats entries saved without an enabled flag as enabled', async () => {
+  storedSettings = {
+    enabled: false,
+    redirects: [{ source: 'https://a.com', target: 'https://b.com' }, entry('https://c.com', 'https://d.com', false)],
+  };
+  expect(await loadSettings()).toEqual({
+    enabled: false,
+    redirects: [entry('https://a.com', 'https://b.com'), entry('https://c.com', 'https://d.com', false)],
+  });
 });
