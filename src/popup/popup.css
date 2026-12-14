@@ -171,7 +171,7 @@ form {
   margin-top: 14px;
 }
 
-input:not([type='checkbox']),
+input:not([type='checkbox'], [type='radio']),
 form button {
   padding: 6px 8px;
   border: 1px solid var(--border);
@@ -184,6 +184,50 @@ form button {
 .actions {
   display: flex;
   gap: 6px;
+}
+
+.kinds {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.kinds label {
+  flex: 1;
+  padding: 4px 8px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.kinds input {
+  position: absolute;
+  opacity: 0;
+}
+
+.kinds label:has(input:checked) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--fg);
+}
+
+.kinds label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.badge {
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--border);
+  color: var(--muted);
+  font-size: 0.8em;
 }
 
 form button {

@@ -20,8 +20,15 @@ function scheduleSync() {
 }
 
 async function redirectTab(tabId: number, url: string) {
-  const target = resolveRedirect(await chrome.declarativeNetRequest.getDynamicRules(), url);
-  if (target !== null) await chrome.tabs.update(tabId, { url: target });
+  const rules = await chrome.declarativeNetRequest.getDynamicRules();
+  const target = resolveRedirect(rules, url);
+  if (target === null) return;
+  // Regex entries can redirect into each other; following such a chain from here would reload the tab endlessly.
+  if (resolveRedirect(rules, target) !== null) {
+    console.warn(`Not redirecting ${url}: its target ${target} would be redirected again.`);
+    return;
+  }
+  await chrome.tabs.update(tabId, { url: target });
 }
 
 chrome.runtime.onInstalled.addListener(scheduleSync);

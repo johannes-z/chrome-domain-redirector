@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { createRedirect, type Settings, updateRedirect } from '../redirects';
+import { assertRegexSupported, createRedirect, type Settings, updateRedirect } from '../redirects';
 import { RedirectForm } from './RedirectForm';
 import { RedirectList } from './RedirectList';
 import { Switch } from './Switch';
@@ -37,11 +37,14 @@ export function App({ initialSettings }: { initialSettings: Settings }) {
       <RedirectForm
         key={editingIndex ?? 'new'}
         editing={editingIndex === null ? undefined : redirects[editingIndex]}
-        apply={(source, target) =>
-          editingIndex === null
-            ? [...redirects, createRedirect(source, target, redirects)]
-            : updateRedirect(redirects, editingIndex, source, target)
-        }
+        apply={async (kind, source, target) => {
+          const updated =
+            editingIndex === null
+              ? [...redirects, createRedirect(kind, source, target, redirects)]
+              : updateRedirect(redirects, editingIndex, kind, source, target);
+          await assertRegexSupported(updated);
+          return updated;
+        }}
         onSave={async (updated) => {
           await save({ redirects: updated });
           setEditingIndex(null);

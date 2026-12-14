@@ -12,6 +12,7 @@ https://www.youtube.com/watch?v=abc  →  https://yt.example.org/watch?v=abc
 ## Features
 
 - Any number of source → target entries, for whole domains or specific paths, each editable in place
+- Regex entries with capture groups (`$1`…`$9`) for anything the simple entries cannot express
 - A switch per entry, plus one switch to pause and resume all redirects; the toolbar icon shows **OFF** while paused
 - Settings sync across Chrome profiles signed in to the same account
 - Guards against self-redirects, duplicate sources and redirect loops
@@ -44,9 +45,20 @@ A source without a path redirects the whole domain. A source with a path redirec
 
 With only the last two entries, `www.youtube.com/other` stays on YouTube. Paths match whole segments, so `/watch` does not cover `/watchlater`. When several entries match, the one with the longest path wins.
 
+### Regex entries
+
+Switch the form to **Regex** for cases such as YouTube channel pages (`/@name`), which a path entry cannot cover. The pattern is matched against the full URL, case-sensitively. In the target, `$1` to `$9` insert capture groups, `$0` inserts the whole match and `$$` a literal `$`:
+
+| Pattern                                 | Target                        | Result                                            |
+| --------------------------------------- | ----------------------------- | ------------------------------------------------- |
+| `^https?://www\.youtube\.com/@(.*)$`    | `https://yt.example.org/@$1`  | `www.youtube.com/@name` → `yt.example.org/@name`  |
+| `^https://a\.example\.com/(\w+)/(\w+)$` | `https://b.example.com/$2/$1` | `a.example.com/one/two` → `b.example.com/two/one` |
+
+Chrome uses [RE2 syntax](https://github.com/google/re2/wiki/Syntax), so lookarounds and backreferences are not available; the popup rejects patterns Chrome cannot use. Regex entries take precedence over simple entries, and among regex entries the one higher in the list wins. Loops cannot be detected in advance for regex entries: Chrome stops a redirect loop with an error page, and in-page navigation is not redirected when the target would be redirected again.
+
 Notes:
 
-- The source matches its exact host, over both http and https; a query string is not allowed in entries. Subdomains are separate entries: `www.youtube.com` does not cover `m.youtube.com`.
+- A simple source matches its exact host, over both http and https; a query string is not allowed in simple entries. Paths match case-sensitively. Subdomains are separate entries: `www.youtube.com` does not cover `m.youtube.com`.
 - Only top-level pages are redirected, including in-page navigation on single-page sites such as clicking a video on YouTube; embedded frames and resources on other sites are left alone.
 - The extension asks for access to all sites because Chrome requires host access for every domain it redirects.
 

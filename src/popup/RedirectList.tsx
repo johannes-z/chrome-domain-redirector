@@ -16,7 +16,7 @@ export function RedirectList({ redirects, editingIndex, onToggle, onEdit, onRemo
     <ul class="redirects">
       {redirects.map((redirect, index) => (
         <li
-          key={redirect.source}
+          key={`${redirect.kind}:${redirect.source}`}
           class={[redirect.enabled ? '' : 'disabled', index === editingIndex ? 'editing' : ''].join(' ').trim()}
         >
           <Switch
@@ -24,8 +24,14 @@ export function RedirectList({ redirects, editingIndex, onToggle, onEdit, onRemo
             label={`Redirect from ${redirect.source}`}
             onChange={(enabled) => onToggle(index, enabled)}
           />
-          <span class="mapping" title={`${redirect.source} → ${redirect.target}`}>
-            <span>{redirect.source}</span>
+          <span
+            class={redirect.kind === 'regex' ? 'mapping mono' : 'mapping'}
+            title={`${redirect.source} → ${redirect.target}`}
+          >
+            <span>
+              {redirect.kind === 'regex' && <span class="badge">regex</span>}
+              {redirect.source}
+            </span>
             <span class="target">→ {redirect.target}</span>
           </span>
           <button
