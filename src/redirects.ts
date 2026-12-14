@@ -11,12 +11,17 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = { enabled: true, redirects: [] };
 
-type StoredSettings = Omit<Settings, 'redirects'> & { redirects: (Omit<Redirect, 'enabled'> & { enabled?: boolean })[] };
+type StoredSettings = Omit<Settings, 'redirects'> & {
+  redirects: (Omit<Redirect, 'enabled'> & { enabled?: boolean })[];
+};
 
 export async function loadSettings(): Promise<Settings> {
   const stored = await chrome.storage.sync.get<StoredSettings>(DEFAULT_SETTINGS);
   // Entries saved before per-entry switches existed have no enabled flag and were active.
-  return { ...stored, redirects: stored.redirects.map((redirect) => ({ ...redirect, enabled: redirect.enabled ?? true })) };
+  return {
+    ...stored,
+    redirects: stored.redirects.map((redirect) => ({ ...redirect, enabled: redirect.enabled ?? true })),
+  };
 }
 
 interface Address {
@@ -61,7 +66,12 @@ export function createRedirect(sourceInput: string, targetInput: string, existin
   return { source: source.origin + source.path, target: target.origin + target.path, enabled: true };
 }
 
-export function updateRedirect(redirects: Redirect[], index: number, sourceInput: string, targetInput: string): Redirect[] {
+export function updateRedirect(
+  redirects: Redirect[],
+  index: number,
+  sourceInput: string,
+  targetInput: string,
+): Redirect[] {
   const current = redirects[index];
   if (current === undefined) throw new RangeError(`No redirect at index ${index}.`);
   const others = redirects.filter((_, i) => i !== index);
@@ -90,17 +100,19 @@ const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 // Scheme-agnostic so http:// visits redirect too; prefixes end at a segment boundary and longer ones win.
 export function buildRules(redirects: Redirect[]): chrome.declarativeNetRequest.Rule[] {
   const { RuleActionType, ResourceType } = chrome.declarativeNetRequest;
-  return redirects.filter((redirect) => redirect.enabled).map((redirect, index) => {
-    const source = parseAddress(redirect.source);
-    const target = parseAddress(redirect.target);
-    return {
-      id: index + 1,
-      priority: source.path.length + 1,
-      action: { type: RuleActionType.REDIRECT, redirect: { regexSubstitution: `${target.origin}${target.path}\\1` } },
-      condition: {
-        regexFilter: `^https?://${escapeRegex(source.host + source.path)}([/?].*)?$`,
-        resourceTypes: [ResourceType.MAIN_FRAME],
-      },
-    };
-  });
+  return redirects
+    .filter((redirect) => redirect.enabled)
+    .map((redirect, index) => {
+      const source = parseAddress(redirect.source);
+      const target = parseAddress(redirect.target);
+      return {
+        id: index + 1,
+        priority: source.path.length + 1,
+        action: { type: RuleActionType.REDIRECT, redirect: { regexSubstitution: `${target.origin}${target.path}\\1` } },
+        condition: {
+          regexFilter: `^https?://${escapeRegex(source.host + source.path)}([/?].*)?$`,
+          resourceTypes: [ResourceType.MAIN_FRAME],
+        },
+      };
+    });
 }

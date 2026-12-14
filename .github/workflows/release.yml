@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE: domain-redirector-${{ github.ref_name }}.zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Chrome shows the manifest version, so a release must not ship a different one than its tag.
+      - name: Check tag matches manifest version
+        run: |
+          manifest_version=$(jq -r .version public/manifest.json)
+          if [ "${GITHUB_REF_NAME#v}" != "$manifest_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $manifest_version in public/manifest.json"
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: canary
+
+      - run: bun install --frozen-lockfile
+      - run: bun fmt --check
+      - run: bun lint --max-warnings=0
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun run build
+
+      - name: Package extension
+        working-directory: dist
+        run: zip -r "../$BUNDLE" .
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" "$BUNDLE"
+          --repo "$GITHUB_REPOSITORY"
+          --title "$GITHUB_REF_NAME"
+          --generate-notes
+          --verify-tag

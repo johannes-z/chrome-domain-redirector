@@ -19,7 +19,7 @@ beforeAll(() => {
         RuleActionType: { REDIRECT: 'redirect' },
         ResourceType: { MAIN_FRAME: 'main_frame' },
       },
-      storage: { sync: { get: async (defaults: object) => ({ ...defaults, ...storedSettings }) } },
+      storage: { sync: { get: (defaults: object) => Promise.resolve({ ...defaults, ...storedSettings }) } },
     },
   });
 });
@@ -49,7 +49,9 @@ test('createRedirect rejects queries, non-http schemes and invalid input', () =>
 
 test('domain entry redirects every path and keeps path and query', () => {
   const redirects = [createRedirect('https://www.youtube.com', 'https://yt.example.org', [])];
-  expect(redirectUrl(redirects, 'https://www.youtube.com/watch?v=abc&t=10')).toBe('https://yt.example.org/watch?v=abc&t=10');
+  expect(redirectUrl(redirects, 'https://www.youtube.com/watch?v=abc&t=10')).toBe(
+    'https://yt.example.org/watch?v=abc&t=10',
+  );
   expect(redirectUrl(redirects, 'http://www.youtube.com/')).toBe('https://yt.example.org/');
   expect(redirectUrl(redirects, 'https://www.youtube.com.evil.com/')).toBeNull();
   expect(redirectUrl(redirects, 'https://wwwxyoutube.com/')).toBeNull();
@@ -78,10 +80,7 @@ test('the longest matching path prefix wins', () => {
 });
 
 test('rules get unique ids', () => {
-  const rules = buildRules([
-    entry('https://a.com', 'https://b.com'),
-    entry('https://c.com', 'https://d.com'),
-  ]);
+  const rules = buildRules([entry('https://a.com', 'https://b.com'), entry('https://c.com', 'https://d.com')]);
   expect(rules.map((rule) => rule.id)).toEqual([1, 2]);
 });
 

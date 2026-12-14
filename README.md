@@ -18,11 +18,17 @@ https://www.youtube.com/watch?v=abc  →  https://yt.example.org/watch?v=abc
 
 ## Installation
 
-Requires [Bun](https://bun.sh).
+### From a release
 
-1. Install dependencies and build: `bun install`, then `bun run build`.
+1. Download `domain-redirector-<version>.zip` from the [latest release](../../releases/latest) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and select the `dist` folder.
+3. Click **Load unpacked** and select the unzipped folder.
+
+To update, unzip the new release over the same folder and click **Reload** on the extension. Your entries are kept.
+
+### From source
+
+Requires [Bun](https://bun.sh). Run `bun install`, then `bun run build`, and load the `dist` folder as above.
 
 ## Usage
 
@@ -30,11 +36,11 @@ Click the extension icon, enter a source and a target and click **Add redirect**
 
 A source without a path redirects the whole domain. A source with a path redirects only that path and everything below it; the rest of the URL is appended to the target:
 
-| Source                     | Target                      | Result                                                              |
-| -------------------------- | --------------------------- | ------------------------------------------------------------------- |
-| `www.youtube.com`          | `yt.example.org`            | `www.youtube.com/watch?v=abc` → `yt.example.org/watch?v=abc`            |
-| `www.youtube.com/watch`    | `yt.example.org/watch`      | `www.youtube.com/watch?v=abc` → `yt.example.org/watch?v=abc`            |
-| `www.youtube.com/playlist` | `yt.example.org/playlist`   | `www.youtube.com/playlist?list=xyz` → `yt.example.org/playlist?list=xyz` |
+| Source                     | Target                    | Result                                                                   |
+| -------------------------- | ------------------------- | ------------------------------------------------------------------------ |
+| `www.youtube.com`          | `yt.example.org`          | `www.youtube.com/watch?v=abc` → `yt.example.org/watch?v=abc`             |
+| `www.youtube.com/watch`    | `yt.example.org/watch`    | `www.youtube.com/watch?v=abc` → `yt.example.org/watch?v=abc`             |
+| `www.youtube.com/playlist` | `yt.example.org/playlist` | `www.youtube.com/playlist?list=xyz` → `yt.example.org/playlist?list=xyz` |
 
 With only the last two entries, `www.youtube.com/other` stays on YouTube. Paths match whole segments, so `/watch` does not cover `/watchlater`. When several entries match, the one with the longest path wins.
 
@@ -46,11 +52,20 @@ Notes:
 
 ## Development
 
-The popup is built with [Preact](https://preactjs.com) and TypeScript, bundled by [Vite](https://vite.dev) into `dist/`.
+The popup is built with [Preact](https://preactjs.com) and TypeScript, bundled by [Vite](https://vite.dev) into `dist/`. Development uses the Bun canary (1.5.x): `bun upgrade --canary`.
 
-| Command             | Purpose                                                           |
-| ------------------- | ----------------------------------------------------------------- |
-| `bun run build`     | Build the extension into `dist/`                                  |
+| Command             | Purpose                                                          |
+| ------------------- | ---------------------------------------------------------------- |
+| `bun run build`     | Build the extension into `dist/`                                 |
 | `bun run watch`     | Rebuild on change; reload the extension in `chrome://extensions` |
-| `bun run typecheck` | Type-check with TypeScript                                        |
-| `bun test`          | Run the unit tests                                                |
+| `bun run typecheck` | Type-check with TypeScript                                       |
+| `bun test`          | Run the unit tests                                               |
+| `bun fmt`           | Format the code (`--check` to only report)                       |
+| `bun lint`          | Lint the code (`--fix` to apply fixes)                           |
+| `bun run release`   | Bump the version, commit, tag and push (starts the release)      |
+
+### Releasing
+
+`bun run release` uses [bumpp](https://github.com/antfu-collective/bumpp): it asks for the new version, writes it to `package.json` and `public/manifest.json`, commits `chore: release v<version>`, tags `v<version>` and pushes both.
+
+The pushed tag runs the [release workflow](.github/workflows/release.yml): it checks formatting and lint, type-checks, tests and builds the extension, then publishes a GitHub release with the zipped `dist` folder. The workflow fails if the tag does not match `version` in `public/manifest.json`.

@@ -23,9 +23,14 @@ export function RedirectForm({ editing, apply, onSave, onCancel }: RedirectFormP
         event.preventDefault();
         const form = event.currentTarget;
         const data = new FormData(form);
+        const text = (name: string) => {
+          const value = data.get(name);
+          if (typeof value !== 'string') throw new Error(`Form has no text field "${name}".`);
+          return value;
+        };
         let redirects: Redirect[];
         try {
-          redirects = apply(String(data.get('source')), String(data.get('target')));
+          redirects = apply(text('source'), text('target'));
         } catch (validationError) {
           if (!(validationError instanceof RedirectValidationError)) throw validationError;
           setError(validationError.message);
