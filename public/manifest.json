@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Domain Redirector",
+  "version": "1.0.0",
+  "description": "Redirects configured source domains to target domains, keeping path and query.",
+  "permissions": ["declarativeNetRequest", "storage"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Domain Redirector",
+    "default_popup": "popup.html"
+  }
+}
