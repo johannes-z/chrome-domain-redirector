@@ -110,8 +110,13 @@ h1 {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 0;
+  margin: 0 -6px;
+  padding: 8px 6px;
   border-bottom: 1px solid var(--border);
+}
+
+.redirects li.editing {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .paused .mapping,
@@ -135,13 +140,18 @@ h1 {
   color: var(--muted);
 }
 
-.remove {
+.icon {
   border: none;
   background: none;
   color: var(--muted);
   cursor: pointer;
-  padding: 2px 6px;
+  padding: 2px 4px;
   font: inherit;
+}
+
+.icon:hover,
+.icon[aria-pressed='true'] {
+  color: var(--fg);
 }
 
 .remove:hover {
@@ -160,7 +170,7 @@ form {
 }
 
 input:not([type='checkbox']),
-button[type='submit'] {
+form button {
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -169,11 +179,20 @@ button[type='submit'] {
   font: inherit;
 }
 
+.actions {
+  display: flex;
+  gap: 6px;
+}
+
+form button {
+  cursor: pointer;
+}
+
 button[type='submit'] {
+  flex: 1;
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
-  cursor: pointer;
 }
 
 .error {

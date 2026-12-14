@@ -1,4 +1,4 @@
-import { buildRules, loadSettings } from './redirects';
+import { buildRules, loadSettings, resolveRedirect } from './redirects';
 
 async function syncRules() {
   const { enabled, redirects } = await loadSettings();
@@ -19,8 +19,18 @@ function scheduleSync() {
     .catch((error: unknown) => console.error('Failed to apply redirect rules:', error));
 }
 
+async function redirectTab(tabId: number, url: string) {
+  const target = resolveRedirect(await chrome.declarativeNetRequest.getDynamicRules(), url);
+  if (target !== null) await chrome.tabs.update(tabId, { url: target });
+}
+
 chrome.runtime.onInstalled.addListener(scheduleSync);
 chrome.runtime.onStartup.addListener(scheduleSync);
 chrome.storage.onChanged.addListener((_changes, area) => {
   if (area === 'sync') scheduleSync();
+});
+// Single-page apps such as YouTube change the URL without a page load, which redirect rules cannot intercept.
+chrome.tabs.onUpdated.addListener((tabId, { url }) => {
+  if (url === undefined) return;
+  redirectTab(tabId, url).catch((error: unknown) => console.error('Failed to redirect tab:', error));
 });

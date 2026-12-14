@@ -1,11 +1,13 @@
 import { useState } from 'preact/hooks';
-import type { Settings } from '../redirects';
-import { AddRedirectForm } from './AddRedirectForm';
+import { createRedirect, type Settings, updateRedirect } from '../redirects';
+import { RedirectForm } from './RedirectForm';
 import { RedirectList } from './RedirectList';
 import { Switch } from './Switch';
 
 export function App({ initialSettings }: { initialSettings: Settings }) {
   const [settings, setSettings] = useState(initialSettings);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const { redirects } = settings;
 
   async function save(changes: Partial<Settings>) {
     await chrome.storage.sync.set<Settings>(changes);
@@ -21,15 +23,30 @@ export function App({ initialSettings }: { initialSettings: Settings }) {
       <p class="status">{settings.enabled ? 'Redirects are active' : 'Redirects are paused'}</p>
 
       <RedirectList
-        redirects={settings.redirects}
+        redirects={redirects}
+        editingIndex={editingIndex}
         onToggle={(index, enabled) =>
-          void save({ redirects: settings.redirects.map((redirect, i) => (i === index ? { ...redirect, enabled } : redirect)) })
+          void save({ redirects: redirects.map((redirect, i) => (i === index ? { ...redirect, enabled } : redirect)) })
         }
-        onRemove={(index) => void save({ redirects: settings.redirects.filter((_, i) => i !== index) })}
+        onEdit={setEditingIndex}
+        onRemove={(index) => {
+          setEditingIndex(null);
+          void save({ redirects: redirects.filter((_, i) => i !== index) });
+        }}
       />
-      <AddRedirectForm
-        existing={settings.redirects}
-        onAdd={(redirect) => save({ redirects: [...settings.redirects, redirect] })}
+      <RedirectForm
+        key={editingIndex ?? 'new'}
+        editing={editingIndex === null ? undefined : redirects[editingIndex]}
+        apply={(source, target) =>
+          editingIndex === null
+            ? [...redirects, createRedirect(source, target, redirects)]
+            : updateRedirect(redirects, editingIndex, source, target)
+        }
+        onSave={async (updated) => {
+          await save({ redirects: updated });
+          setEditingIndex(null);
+        }}
+        onCancel={() => setEditingIndex(null)}
       />
     </main>
   );

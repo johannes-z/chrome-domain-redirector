@@ -25,14 +25,20 @@ interface Address {
   path: string;
 }
 
+export class RedirectValidationError extends Error {}
+
 function parseAddress(input: string): Address {
   const trimmed = input.trim();
-  const url = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
+  const candidate = trimmed.includes('://') ? trimmed : `https://${trimmed}`;
+  if (!URL.canParse(candidate)) {
+    throw new RedirectValidationError('Enter a valid domain or URL.');
+  }
+  const url = new URL(candidate);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('Only http and https addresses are supported.');
+    throw new RedirectValidationError('Only http and https addresses are supported.');
   }
   if (url.search || url.hash || url.username || url.password) {
-    throw new Error('Enter a domain and optional path, without query or credentials.');
+    throw new RedirectValidationError('Enter a domain and optional path, without query or credentials.');
   }
   return { origin: url.origin, host: url.host, path: url.pathname.replace(/\/+$/, '') };
 }
@@ -44,15 +50,39 @@ export function createRedirect(sourceInput: string, targetInput: string, existin
   const targetHosts = existing.map((redirect) => parseAddress(redirect.target).host);
 
   if (source.host === target.host) {
-    throw new Error('Source and target must be different domains.');
+    throw new RedirectValidationError('Source and target must be different domains.');
   }
   if (sources.some(({ host, path }) => host === source.host && path === source.path)) {
-    throw new Error(`${source.host}${source.path} already has a redirect.`);
+    throw new RedirectValidationError(`${source.host}${source.path} already has a redirect.`);
   }
   if (sources.some(({ host }) => host === target.host) || targetHosts.includes(source.host)) {
-    throw new Error('This entry would chain with an existing redirect and could loop.');
+    throw new RedirectValidationError('This entry would chain with an existing redirect and could loop.');
   }
   return { source: source.origin + source.path, target: target.origin + target.path, enabled: true };
+}
+
+export function updateRedirect(redirects: Redirect[], index: number, sourceInput: string, targetInput: string): Redirect[] {
+  const current = redirects[index];
+  if (current === undefined) throw new RangeError(`No redirect at index ${index}.`);
+  const others = redirects.filter((_, i) => i !== index);
+  const updated = { ...createRedirect(sourceInput, targetInput, others), enabled: current.enabled };
+  return redirects.map((redirect, i) => (i === index ? updated : redirect));
+}
+
+// Evaluates rules the way Chrome does, for in-page (History API) navigations that declarativeNetRequest never sees.
+export function resolveRedirect(rules: chrome.declarativeNetRequest.Rule[], url: string): string | null {
+  let best: { priority: number; target: string } | null = null;
+  for (const rule of rules) {
+    const { regexFilter } = rule.condition;
+    const substitution = rule.action.redirect?.regexSubstitution;
+    if (regexFilter === undefined || substitution === undefined) continue;
+    const match = new RegExp(regexFilter).exec(url);
+    const priority = rule.priority ?? 1;
+    if (match && (best === null || priority > best.priority)) {
+      best = { priority, target: substitution.replace(/\\(\d)/g, (_, group: string) => match[Number(group)] ?? '') };
+    }
+  }
+  return best?.target ?? null;
 }
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

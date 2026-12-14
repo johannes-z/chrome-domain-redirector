@@ -1,5 +1,13 @@
 import { beforeAll, expect, test } from 'bun:test';
-import { buildRules, createRedirect, loadSettings, type Redirect } from './redirects';
+import {
+  buildRules,
+  createRedirect,
+  loadSettings,
+  type Redirect,
+  RedirectValidationError,
+  resolveRedirect,
+  updateRedirect,
+} from './redirects';
 
 let storedSettings: Record<string, unknown> = {};
 
@@ -18,18 +26,7 @@ beforeAll(() => {
 
 const entry = (source: string, target: string, enabled = true): Redirect => ({ source, target, enabled });
 
-// Resolves a URL the way Chrome does: the matching rule with the highest priority wins, RE2's \1 becomes JS's $1.
-function redirectUrl(redirects: Redirect[], url: string): string | null {
-  const matching = buildRules(redirects)
-    .filter((rule) => rule.condition.regexFilter !== undefined && new RegExp(rule.condition.regexFilter).test(url))
-    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-  const rule = matching[0];
-  if (rule === undefined) return null;
-  const { regexFilter } = rule.condition;
-  const substitution = rule.action.redirect?.regexSubstitution;
-  if (regexFilter === undefined || substitution === undefined) throw new Error('Not a regex redirect rule');
-  return url.replace(new RegExp(regexFilter), substitution.replace(/\\(\d)/g, '$$$1'));
-}
+const redirectUrl = (redirects: Redirect[], url: string) => resolveRedirect(buildRules(redirects), url);
 
 test('createRedirect normalizes domains with optional path', () => {
   expect(createRedirect('www.youtube.com', ' https://yt.example.org/ ', [])).toEqual({
@@ -47,7 +44,7 @@ test('createRedirect normalizes domains with optional path', () => {
 test('createRedirect rejects queries, non-http schemes and invalid input', () => {
   expect(() => createRedirect('https://www.youtube.com/watch?v=abc', 'yt.example.org', [])).toThrow(/without query/);
   expect(() => createRedirect('ftp://example.com', 'yt.example.org', [])).toThrow(/http and https/);
-  expect(() => createRedirect('not a url', 'yt.example.org', [])).toThrow(TypeError);
+  expect(() => createRedirect('not a url', 'yt.example.org', [])).toThrow(RedirectValidationError);
 });
 
 test('domain entry redirects every path and keeps path and query', () => {
@@ -122,4 +119,33 @@ test('loadSettings treats entries saved without an enabled flag as enabled', asy
     enabled: false,
     redirects: [entry('https://a.com', 'https://b.com'), entry('https://c.com', 'https://d.com', false)],
   });
+});
+test('resolveRedirect handles the reported YouTube URL and keeps special characters in the target', () => {
+  const redirects = [entry('https://www.youtube.com/watch', 'https://yt.example.org/watch')];
+  expect(redirectUrl(redirects, 'https://www.youtube.com/watch?v=jPURKWD-eOY&t=1s')).toBe(
+    'https://yt.example.org/watch?v=jPURKWD-eOY&t=1s',
+  );
+  expect(redirectUrl([entry('https://a.com', 'https://b.com/$&')], 'https://a.com/x')).toBe('https://b.com/$&/x');
+});
+
+test('resolveRedirect returns null without rules, so a paused extension redirects nothing', () => {
+  expect(resolveRedirect([], 'https://www.youtube.com/watch?v=abc')).toBeNull();
+});
+test('updateRedirect replaces one entry, keeps its switch state and may keep its own source', () => {
+  const redirects = [entry('https://a.com', 'https://b.com', false), entry('https://c.com', 'https://d.com')];
+  expect(updateRedirect(redirects, 0, 'a.com/x', 'b.com/x')).toEqual([
+    entry('https://a.com/x', 'https://b.com/x', false),
+    entry('https://c.com', 'https://d.com'),
+  ]);
+  expect(updateRedirect(redirects, 1, 'c.com', 'e.com')).toEqual([
+    entry('https://a.com', 'https://b.com', false),
+    entry('https://c.com', 'https://e.com'),
+  ]);
+});
+
+test('updateRedirect still rejects conflicts with other entries', () => {
+  const redirects = [entry('https://a.com', 'https://b.com'), entry('https://c.com', 'https://d.com')];
+  expect(() => updateRedirect(redirects, 1, 'a.com', 'e.com')).toThrow(/already has a redirect/);
+  expect(() => updateRedirect(redirects, 1, 'c.com', 'a.com')).toThrow(/loop/);
+  expect(() => updateRedirect(redirects, 5, 'x.com', 'y.com')).toThrow(RangeError);
 });

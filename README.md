@@ -11,7 +11,7 @@ https://www.youtube.com/watch?v=abc  →  https://yt.example.org/watch?v=abc
 
 ## Features
 
-- Any number of source → target entries, for whole domains or specific paths
+- Any number of source → target entries, for whole domains or specific paths, each editable in place
 - A switch per entry, plus one switch to pause and resume all redirects; the toolbar icon shows **OFF** while paused
 - Settings sync across Chrome profiles signed in to the same account
 - Guards against self-redirects, duplicate sources and redirect loops
@@ -41,7 +41,7 @@ With only the last two entries, `www.youtube.com/other` stays on YouTube. Paths 
 Notes:
 
 - The source matches its exact host, over both http and https; a query string is not allowed in entries. Subdomains are separate entries: `www.youtube.com` does not cover `m.youtube.com`.
-- Only top-level page loads are redirected; embedded frames and resources on other sites are left alone.
+- Only top-level pages are redirected, including in-page navigation on single-page sites such as clicking a video on YouTube; embedded frames and resources on other sites are left alone.
 - The extension asks for access to all sites because Chrome requires host access for every domain it redirects.
 
 ## Development
